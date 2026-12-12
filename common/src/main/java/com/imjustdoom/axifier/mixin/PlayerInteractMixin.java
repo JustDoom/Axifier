@@ -9,13 +9,14 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,15 +27,13 @@ import java.util.Optional;
 @Mixin(Player.class)
 public abstract class PlayerInteractMixin {
 
-    @Inject(method = "Lnet/minecraft/world/entity/player/Player;interactOn(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;", ordinal = 0))
-    private void interact(Entity entity, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
+    @Inject(method = "interactOn", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;", ordinal = 0))
+    private void interact(Entity entity, InteractionHand hand, Vec3 location, CallbackInfoReturnable<InteractionResult> cir) {
         Player player = (Player) (Object) this;
 
-        if (player.level().isClientSide() || !(entity.level() instanceof ServerLevel level)) {
-            return;
-        }
-        ItemStack handItem = player.getItemInHand(hand);
+        if (player.level().isClientSide() || !(entity.level() instanceof ServerLevel level)) return;
 
+        ItemStack handItem = player.getItemInHand(hand);
         if (!handItem.is(ItemTags.AXES) || Config.DISABLED_MOBS.contains(entity.getType())) return;
         if (entity instanceof AgeableMob mob && !mob.isBaby()) {
             mob.setBaby(true);
@@ -56,21 +55,19 @@ public abstract class PlayerInteractMixin {
 
         mob.hurtServer(level, level.damageSources().generic(), Config.DAMAGE);
 
-        if (!mob.isDeadOrDying()) {
-            Optional<ResourceKey<LootTable>> lootTableResourceKey = mob.getLootTable();
-            if (lootTableResourceKey.isEmpty()) {
-                return;
-            }
-            LootTable lootTable = player.getServer().reloadableRegistries().getLootTable(lootTableResourceKey.get());
-            LootParams.Builder builder = new LootParams.Builder(level)
-                    .withParameter(LootContextParams.THIS_ENTITY, mob)
-                    .withParameter(LootContextParams.ORIGIN, mob.position())
-                    .withParameter(LootContextParams.DAMAGE_SOURCE, level.damageSources().generic())
-                    .withOptionalParameter(LootContextParams.ATTACKING_ENTITY, player)
-                    .withOptionalParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, player);
-            builder = builder.withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player).withLuck(player.getLuck());
-            LootParams lootParams = builder.create(LootContextParamSets.ENTITY);
-            lootTable.getRandomItems(lootParams, mob.getLootTableSeed(), (item) -> mob.spawnAtLocation(level, item));
-        }
+        if (mob.isDeadOrDying()) return;
+
+        Optional<ResourceKey<LootTable>> lootTableResourceKey = mob.getLootTable();
+        if (lootTableResourceKey.isEmpty()) return;
+        LootTable lootTable = level.getServer().reloadableRegistries().getLootTable(lootTableResourceKey.get());
+        LootParams.Builder builder = new LootParams.Builder(level)
+                .withParameter(LootContextParams.THIS_ENTITY, mob)
+                .withParameter(LootContextParams.ORIGIN, mob.position())
+                .withParameter(LootContextParams.DAMAGE_SOURCE, level.damageSources().generic())
+                .withOptionalParameter(LootContextParams.ATTACKING_ENTITY, player)
+                .withOptionalParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, player);
+        builder = builder.withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player).withLuck(player.getLuck());
+        LootParams lootParams = builder.create(LootContextParamSets.ENTITY);
+        lootTable.getRandomItems(lootParams, mob.getLootTableSeed(), (item) -> mob.spawnAtLocation(level, item));
     }
 }

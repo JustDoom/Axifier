@@ -2,6 +2,8 @@ package com.imjustdoom.axifier.config;
 
 import com.imjustdoom.axifier.Axifier;
 import com.imjustdoom.axifier.platform.Services;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 
 import java.io.File;
@@ -84,12 +86,13 @@ public class Config {
         List<EntityType<?>> entityTypeList = new ArrayList<>();
         for (String entity : stringList) {
             if (entity.isBlank()) continue;
-            EntityType.byString(entity).ifPresentOrElse((entityType) -> {
-                entityTypeList.add(entityType);
-                Axifier.LOGGER.info("EntityType \"{}\" has been added to the disabled list", entityType.getDescriptionId());
-            }, () -> {
+            EntityType<?> entityType = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(entity));
+            if (entityType == null) {
                 Axifier.LOGGER.warn("EntityType \"{}\" was unable to be found", entity);
-            });
+                continue;
+            }
+            entityTypeList.add(entityType);
+            Axifier.LOGGER.info("EntityType \"{}\" has been added to the disabled list", entityType.getDescriptionId());
         }
         return entityTypeList;
     }
